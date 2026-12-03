@@ -653,7 +653,8 @@ switch ($action) {
 
     case 'guardarLugarActividad':
         verificarSesion();
-        RolHelper::verificarAdministrador();
+        // Sin verificarAdministrador: el usuario comun tambien registra lugares
+        // desde el modal de registrar actividad (unico acceso que tiene).
         $lugarActividadCtrl->guardar();
         break;
 

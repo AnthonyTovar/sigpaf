@@ -179,6 +179,7 @@ if (!function_exists('etiquetaDia')) {
     </div>
 
     
+    <?php if (!RolHelper::esSoloLectura()): ?>
     <div class="dashboard-section" style="flex-shrink: 0; padding: 10px 14px;">
         <div class="section-title" style="margin-bottom: 8px;">
             <i class="bi bi-grid"></i>
@@ -208,5 +209,6 @@ if (!function_exists('etiquetaDia')) {
             </a>
         </div>
     </div>
+    <?php endif; ?>
 
 </div>

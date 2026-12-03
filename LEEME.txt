@@ -1,0 +1,121 @@
+============================================================
+ SIGPAF - Sistema de Información, Gestión y Planificación
+ de Actividades - Fundacite Yaracuy
+ Guía rápida de instalación
+============================================================
+
+CONTENIDO DEL PAQUETE
+---------------------
+  Instalador_SIGPAF.exe        Servidor completo (Windows)
+  Instalador_Cliente_SIGPAF.exe  Acceso desde otra PC (Windows)
+  SIGPAF_Linux.tar.gz          Servidor y cliente para Linux
+
+============================================================
+ 1. SERVIDOR WINDOWS  (Instalador_SIGPAF.exe)
+============================================================
+¿QUÉ HACE EL INSTALADOR?
+------------------------
+1. Instala XAMPP 8.2.12 en C:\xampp (Apache, PHP, MariaDB y
+   phpMyAdmin). Si XAMPP ya está instalado, omite este paso.
+2. Copia el sistema SIGPAF en C:\xampp\htdocs\sigpaf, junto con
+   los manuales (PDF y Word) y los diagramas del sistema.
+3. Activa en php.ini las extensiones necesarias para exportar
+   PDF y Excel (gd, zip, mbstring, fileinfo, xml, xmlwriter).
+4. Registra MariaDB y Apache como servicios de Windows: MariaDB
+   arranca automáticamente y Apache con arranque retrasado (así
+   la base de datos siempre está lista antes de que responda el
+   sistema). Además, una tarea de arranque verifica en cada
+   encendido que ambos servicios estén activos y los levanta si
+   alguno quedó detenido.
+5. Abre el puerto 80 en el firewall de Windows para que otras
+   PC de la red puedan entrar al sistema.
+6. Crea la base de datos "sigpaf_DB" e importa todos sus datos.
+   Usuario de base de datos y phpMyAdmin: root (sin clave),
+   tal como XAMPP lo trae por defecto.
+7. Deja en el escritorio los accesos directos "SIGPAF" y
+   "Manual de Usuario SIGPAF". El acceso a SIGPAF abre en modo
+   aplicación (ventana propia, sin barra de navegación) cuando
+   hay Chrome o Edge instalado.
+
+REQUISITOS
+----------
+- Windows 10 u 11 de 64 bits.
+- Permisos de administrador (el instalador los pedirá).
+- Puertos 80 (Apache) y 3306 (MariaDB) libres.
+
+USO DIARIO
+----------
+- Abra el sistema con el acceso directo del escritorio o en
+  el navegador: http://localhost/sigpaf
+- phpMyAdmin (administración de la base de datos):
+  http://localhost/phpmyadmin  (usuario: root, sin clave)
+
+============================================================
+ 2. CLIENTE WINDOWS  (Instalador_Cliente_SIGPAF.exe)
+============================================================
+Para las PC que solo se conectan al servidor por la red local.
+Al instalar se elige una de tres modalidades:
+
+  1) IP fija del servidor (ej.: 192.168.1.10)
+  2) Dominio local sin DNS propio: el instalador registra el
+     dominio en el archivo hosts de la PC.
+  3) Dominio de la red (DNS o proxy ya configurado).
+
+Deja en el escritorio el acceso directo "SIGPAF" con el ícono
+del sistema y el acceso al "Manual de Usuario SIGPAF".
+Solo requiere navegador web; no instala servidor ni PHP.
+
+============================================================
+ 3. LINUX  (SIGPAF_Linux.tar.gz)
+============================================================
+Compatible con Ubuntu / Debian / Mint (apt) y
+Fedora / RHEL / CentOS (dnf).
+
+Descomprima el paquete y ejecute como root:
+
+  tar -xzf SIGPAF_Linux.tar.gz
+  sudo bash instalar_servidor.sh     (en la PC servidor)
+  bash instalar_cliente.sh           (en las PC cliente)
+
+instalar_servidor.sh:
+- Detecta qué paquetes faltan (Apache, PHP y sus extensiones,
+  MariaDB) e instala solo lo que falte vía internet.
+- Activa e inicia los servicios, copia el sistema en
+  /var/www/html/sigpaf, ajusta permisos, SELinux y firewall,
+  y crea e importa la base de datos sigpaf_DB (root sin clave).
+
+instalar_cliente.sh:
+- Ofrece las mismas 3 modalidades de conexión (IP fija,
+  dominio sin DNS registrándolo en /etc/hosts, o dominio con
+  DNS/proxy) y deja en el escritorio el acceso directo a
+  SIGPAF y al Manual de Usuario.
+
+============================================================
+ USUARIOS INICIALES DEL SISTEMA
+============================================================
+  Super usuario:  Super / SuperU2026
+  Los demás usuarios entran con su nombre de usuario y, como
+  clave inicial, su número de cédula (cámbiela en Mi Perfil):
+    luisa.romero     (Super Usuario - Gestión Social)
+    josue.ordonez    (Super Usuario - TIC)
+    adriana.pena     (Común - Gestión Social)
+    angelin.mendoza  (Común - Gestión Social)
+
+============================================================
+ SI ALGO FALLA (Windows)
+============================================================
+- Revise el registro: C:\xampp\htdocs\sigpaf\instalacion.log
+- Verifique que los servicios "Apache2.4" y "mysql" estén
+  iniciados (Panel de XAMPP: C:\xampp\xampp-control.exe).
+- Si tras reiniciar la PC el login muestra "ERROR DE CONEXIÓN",
+  casi siempre es que MariaDB aún no terminó de arrancar: espere
+  unos segundos y reintente. Los servicios quedaron configurados
+  con arranque retrasado y reinicio automático para evitarlo.
+- Para importar la base de datos manualmente: abra
+  http://localhost/phpmyadmin, cree la base "sigpaf_DB" e
+  importe el archivo C:\xampp\htdocs\sigpaf\database\sigpaf_db.sql
+
+El manual de usuario y el manual de sistema (instalación
+detallada para Windows y Linux) se instalan junto al sistema
+en la carpeta Manuals y también quedan accesibles desde el
+escritorio.

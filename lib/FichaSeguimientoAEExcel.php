@@ -17,6 +17,9 @@ class FichaSeguimientoAEExcel
         'AE4', 'BEN-AE4', 'AE5', 'BEN-AE5', 'GESTION INSTITUCIONAL', 'BEN-GESTION'];
     private $celdasHoja = [];
     private $filasHoja = [];
+    private $domEstilos = null;
+    private $numFmtFecha = 0;
+    private $mapaEstilosFecha = [];
 
     public function __construct($rutaPlantilla)
     {
@@ -77,6 +80,11 @@ class FichaSeguimientoAEExcel
             throw new RuntimeException('La plantilla no contiene las hojas requeridas: ' . implode(', ', $faltantes));
         }
 
+        $estilosXml = $origen->getFromName('xl/styles.xml');
+        if ($estilosXml !== false) {
+            $this->cargarEstilos($estilosXml);
+        }
+
         $temporal = tempnam(sys_get_temp_dir(), 'ficha_ae_');
         $salida = new ZipArchive();
         if ($salida->open($temporal, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
@@ -87,6 +95,8 @@ class FichaSeguimientoAEExcel
         for ($i = 0; $i < $origen->numFiles; $i++) {
             $nombre = $origen->getNameIndex($i);
             if ($nombre === 'xl/calcChain.xml') continue;
+            // styles.xml se escribe al final: las hojas pueden registrar nuevos formatos de fecha
+            if ($nombre === 'xl/styles.xml' && $this->domEstilos !== null) continue;
             $contenido = $origen->getFromIndex($i);
             $hoja = array_search($nombre, $rutasHojas, true);
             if ($hoja !== false) {
@@ -103,6 +113,10 @@ class FichaSeguimientoAEExcel
                 $contenido = $this->eliminarCadenaCalculo($contenido, false);
             }
             $salida->addFromString($nombre, $contenido);
+        }
+
+        if ($this->domEstilos !== null) {
+            $salida->addFromString('xl/styles.xml', $this->domEstilos->saveXML());
         }
 
         $origen->close();
@@ -592,7 +606,110 @@ class FichaSeguimientoAEExcel
         if (!$fecha) return;
         $tiempo = gmmktime(12, 0, 0, (int) substr($fecha, 5, 2), (int) substr($fecha, 8, 2), (int) substr($fecha, 0, 4));
         $serial = $tiempo / 86400 + 25569;
+        // La celda debe tener formato de fecha; si no, Excel muestra el serial crudo (ej: 46348.5)
+        $cell->setAttribute('s', $this->estiloParaFecha($cell->getAttribute('s')));
         $cell->appendChild($dom->createElementNS($cell->namespaceURI, 'v', (string) $serial));
+    }
+
+    // Carga styles.xml de la plantilla y garantiza un formato numérico dd/mm/yyyy reutilizable.
+    private function cargarEstilos($xml)
+    {
+        $this->domEstilos = new DOMDocument();
+        if (!$this->domEstilos->loadXML($xml, LIBXML_NONET)) {
+            $this->domEstilos = null;
+            return;
+        }
+        $xp = new DOMXPath($this->domEstilos);
+        $xp->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+
+        $idMaximo = 163;
+        $numFmts = $xp->query('//x:numFmts')->item(0);
+        foreach ($xp->query('//x:numFmts/x:numFmt') as $numFmt) {
+            $id = (int) $numFmt->getAttribute('numFmtId');
+            $idMaximo = max($idMaximo, $id);
+            if (strtolower($numFmt->getAttribute('formatCode')) === 'dd/mm/yyyy') {
+                $this->numFmtFecha = $id;
+            }
+        }
+
+        if (!$this->numFmtFecha) {
+            $this->numFmtFecha = $idMaximo + 1;
+            $ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+            if (!$numFmts) {
+                $numFmts = $this->domEstilos->createElementNS($ns, 'numFmts');
+                $this->domEstilos->documentElement->insertBefore($numFmts, $this->domEstilos->documentElement->firstChild);
+            }
+            $numFmt = $this->domEstilos->createElementNS($ns, 'numFmt');
+            $numFmt->setAttribute('numFmtId', (string) $this->numFmtFecha);
+            $numFmt->setAttribute('formatCode', 'dd/mm/yyyy');
+            $numFmts->appendChild($numFmt);
+            $total = 0;
+            foreach ($numFmts->childNodes as $nodo) {
+                if ($nodo->nodeType === XML_ELEMENT_NODE) $total++;
+            }
+            $numFmts->setAttribute('count', (string) $total);
+        }
+        $this->mapaEstilosFecha = [];
+    }
+
+    // Devuelve un índice de estilo igual al actual pero con formato de fecha dd/mm/yyyy,
+    // clonando el xf para conservar bordes, fuente y alineación de la plantilla.
+    private function estiloParaFecha($estiloActual)
+    {
+        $estiloActual = $estiloActual === '' ? '0' : $estiloActual;
+        if (isset($this->mapaEstilosFecha[$estiloActual])) {
+            return $this->mapaEstilosFecha[$estiloActual];
+        }
+        if ($this->domEstilos === null) {
+            return $estiloActual;
+        }
+
+        $xp = new DOMXPath($this->domEstilos);
+        $xp->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $cellXfs = $xp->query('//x:cellXfs')->item(0);
+        if (!$cellXfs) {
+            return $estiloActual;
+        }
+        $xfs = $xp->query('//x:cellXfs/x:xf');
+        $xf = $xfs->item((int) $estiloActual) ?: $xfs->item(0);
+
+        // Si el estilo ya es de fecha, se conserva tal cual.
+        $numFmtId = $xf ? (int) $xf->getAttribute('numFmtId') : 0;
+        if ($this->esFormatoFecha($xp, $numFmtId)) {
+            $this->mapaEstilosFecha[$estiloActual] = $estiloActual;
+            return $estiloActual;
+        }
+
+        $ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        $nuevo = $xf ? $xf->cloneNode(true) : $this->domEstilos->createElementNS($ns, 'xf');
+        $nuevo->setAttribute('numFmtId', (string) $this->numFmtFecha);
+        $nuevo->setAttribute('applyNumberFormat', '1');
+        $cellXfs->appendChild($nuevo);
+        $total = 0;
+        foreach ($cellXfs->childNodes as $nodo) {
+            if ($nodo->nodeType === XML_ELEMENT_NODE) $total++;
+        }
+        $indiceNuevo = $total - 1;
+        $cellXfs->setAttribute('count', (string) $total);
+
+        $this->mapaEstilosFecha[$estiloActual] = (string) $indiceNuevo;
+        return (string) $indiceNuevo;
+    }
+
+    private function esFormatoFecha($xp, $numFmtId)
+    {
+        // Formatos de fecha integrados de Excel
+        $integrados = [14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33,
+            34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58];
+        if (in_array($numFmtId, $integrados, true)) return true;
+        if ($numFmtId < 164) return false;
+        foreach ($xp->query('//x:numFmts/x:numFmt') as $numFmt) {
+            if ((int) $numFmt->getAttribute('numFmtId') === $numFmtId) {
+                $codigo = preg_replace('/"[^"]*"|\[[^\]]*\]/', '', strtolower($numFmt->getAttribute('formatCode')));
+                return preg_match('/[dy]/', $codigo) === 1;
+            }
+        }
+        return false;
     }
 
     private function mes($fecha)
